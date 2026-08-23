@@ -1,0 +1,11 @@
+#!/bin/bash
+# Render every sprite frame to a contact sheet, for eyeballing the artwork.
+#   ZOOM=8 ONLY=walker,angel ./tools/dump-sprites out.png
+set -euo pipefail
+cd "$(dirname "$0")/.."
+OUT="${1:-sprites.png}"
+BIN="$(mktemp -d)/dumpsprites"
+swiftc -target arm64-apple-macos14.0 -sdk "$(xcrun --show-sdk-path)" \
+    -framework AppKit -framework ImageIO -O \
+    -o "$BIN" Sources/Activity.swift Sources/SpriteFactory.swift tools/SpriteDump/main.swift
+"$BIN" "$OUT"
