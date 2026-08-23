@@ -164,6 +164,11 @@ com.weldonyang.Penguins.recall
 - The skateboarder toon and the other XPenguins themes.
 - Notarized distribution, so other people can install it without Gatekeeper complaining.
 
+## License
+
+MIT — see [LICENSE](LICENSE). The penguin artwork here is drawn from scratch and carries
+no obligations from XPenguins' own GPL sprites.
+
 ## Credit
 
 Robin Hogan's [XPenguins](https://xpenguins.seul.org/), and Mobatek's MobaXterm for
