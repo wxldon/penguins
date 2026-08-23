@@ -15,8 +15,8 @@ enum Prefs {
         d.register(defaults: [
             Key.enabled: true,
             Key.idleSeconds: 300.0,     // the 5 minutes this was built for
-            Key.colonySize: 12,
-            Key.penguinScale: 1.6,      // ~48pt penguins: the original's proportions on a Retina Mac
+            Key.colonySize: 20,         // lively without swamping an older Mac
+            Key.penguinScale: 1.1,      // small, so a hundred of them still read as individuals
         ])
     }
 

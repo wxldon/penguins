@@ -8,17 +8,21 @@ import QuartzCore
 /// without inheriting timer jitter.
 final class PenguinView: NSView {
     private var world: World
-    private let sheet: [Activity: [[CGImage]]]
+    private let sheet: [Genus: [Activity: [[CGImage]]]]
     private var layers: [CALayer] = []
 
-    private var displayLink: CADisplayLink?
+    /// A CADisplayLink on macOS 14+, held as AnyObject so this class still compiles
+    /// against a 10.15 deployment target where the type does not exist.
+    private var link: AnyObject?
+    private var timer: Timer?
+    private var isRunning = false
     private var lastTimestamp: CFTimeInterval = 0
     private var accumulator: TimeInterval = 0
 
     /// Points per XPenguins unit.
     private var scale: Double { Prefs.penguinScale }
 
-    init(frame: NSRect, sheet: [Activity: [[CGImage]]]) {
+    init(frame: NSRect, sheet: [Genus: [Activity: [[CGImage]]]]) {
         self.sheet = sheet
         // Build the world at the real screen size straight away. Constructing it
         // empty and resizing afterwards spawned the whole colony into the 60-unit
@@ -79,24 +83,41 @@ final class PenguinView: NSView {
     // MARK: - Run loop
 
     func start() {
-        guard displayLink == nil else { return }
+        guard !isRunning else { return }
+        isRunning = true
         world.setCount(Prefs.colonySize)
         if layers.count != world.toons.count { rebuildLayers() }
         syncWorldSize()
         lastTimestamp = 0
         accumulator = 0
-        let link = displayLink(target: self, selector: #selector(step(_:)))
-        link.add(to: .main, forMode: .common)
-        displayLink = link
+        if #available(macOS 14, *) {
+            let displayLink = displayLink(target: self, selector: #selector(step(_:)))
+            displayLink.add(to: .main, forMode: .common)
+            link = displayLink
+        } else {
+            // Pre-Sonoma there is no CADisplayLink on NSView. A plain 60ms timer is
+            // no loss here: the simulation is fixed-tick, which is XPenguins' own cadence.
+            let t = Timer(timeInterval: Activity.tickInterval, repeats: true) { [weak self] t in
+                self?.step(t)
+            }
+            t.tolerance = Activity.tickInterval * 0.1
+            RunLoop.main.add(t, forMode: .common)
+            timer = t
+        }
     }
 
     func stop() {
-        displayLink?.invalidate()
-        displayLink = nil
+        isRunning = false
+        if #available(macOS 14, *) {
+            (link as? CADisplayLink)?.invalidate()
+        }
+        link = nil
+        timer?.invalidate()
+        timer = nil
     }
 
-    @objc private func step(_ link: CADisplayLink) {
-        let now = link.timestamp
+    @objc private func step(_ sender: Any) {
+        let now = CACurrentMediaTime()
         if lastTimestamp == 0 { lastTimestamp = now }
         // Clamp so a stall (app suspended, display asleep) doesn't fast-forward the world.
         let delta = min(now - lastTimestamp, 0.25)
@@ -122,7 +143,7 @@ final class PenguinView: NSView {
                 continue
             }
             let spec = toon.spec
-            let dirs = sheet[toon.activity]!
+            let dirs = (sheet[toon.genus] ?? sheet[.classic]!)[toon.activity]!
             let image = dirs[min(toon.direction, dirs.count - 1)][min(toon.frame, spec.frames - 1)]
             let origin = toon.boxOrigin
             layer.isHidden = false

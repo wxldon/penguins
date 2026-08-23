@@ -18,6 +18,13 @@ enum Pal {
     static let beak      = rgb(0xFFA713)
     static let beakDark  = rgb(0xFF9803)
     static let flame     = rgb(0xFF5A18)
+    // Gear accents. Deliberately a short list: more colours than this and the
+    // colony stops looking like one set of sprites.
+    static let wood      = rgb(0x8A5A32)
+    static let woodDark  = rgb(0x5E3C20)
+    static let crimson   = rgb(0xD6453C)
+    static let azure     = rgb(0x3C9BD6)
+    static let silver    = rgb(0xC8C8C8)
     static let clear     = CGColor(red: 0, green: 0, blue: 0, alpha: 0)
 }
 
@@ -54,20 +61,39 @@ enum SpriteFactory {
 
     // MARK: - Sheet
 
-    /// All frames for every activity, indexed `[activity][direction][frame]`.
+    /// Frames for every genus, indexed `[genus][activity][direction][frame]`.
     /// Direction 0 faces left, direction 1 faces right.
-    static func makeSheet() -> [Activity: [[CGImage]]] {
-        var sheet: [Activity: [[CGImage]]] = [:]
+    ///
+    /// Only the activities a genus actually customises are re-rendered; the rest
+    /// share the classic penguin's images, so adding riders costs almost nothing.
+    static func makeSheet() -> [Genus: [Activity: [[CGImage]]]] {
+        var classic: [Activity: [[CGImage]]] = [:]
         for activity in Activity.allCases {
-            let spec = activity.spec
-            sheet[activity] = (0..<spec.directions).map { direction in
-                (0..<spec.frames).map { render(activity, direction: direction, frame: $0) }
+            classic[activity] = frames(of: activity, genus: .classic)
+        }
+
+        var sheet: [Genus: [Activity: [[CGImage]]]] = [.classic: classic]
+        for genus in Genus.allCases where genus != .classic {
+            var variant = classic
+            for activity in genus.customActivities {
+                variant[activity] = frames(of: activity, genus: genus)
             }
+            sheet[genus] = variant
         }
         return sheet
     }
 
-    static func render(_ activity: Activity, direction: Int, frame: Int) -> CGImage {
+    private static func frames(of activity: Activity, genus: Genus) -> [[CGImage]] {
+        let spec = activity.spec
+        return (0..<spec.directions).map { direction in
+            (0..<spec.frames).map {
+                render(activity, direction: direction, frame: $0, genus: genus)
+            }
+        }
+    }
+
+    static func render(_ activity: Activity, direction: Int, frame: Int,
+                       genus: Genus = .classic) -> CGImage {
         let spec = activity.spec
         let s = artScale
         let ctx = CGContext(data: nil,
@@ -94,18 +120,26 @@ enum SpriteFactory {
         }
 
         draw(activity, frame: frame, in: ctx,
-             size: CGSize(width: spec.width, height: spec.height))
+             size: CGSize(width: spec.width, height: spec.height), genus: genus)
         return ctx.makeImage()!
     }
 
     // MARK: - Per-activity posing
 
     private static func draw(_ activity: Activity, frame: Int,
-                             in ctx: CGContext, size: CGSize) {
+                             in ctx: CGContext, size: CGSize, genus: Genus) {
         let spec = activity.spec
         let phase = CGFloat(frame) / CGFloat(max(spec.frames, 1)) * 2 * .pi
         let midX = size.width / 2
         let floor = size.height - 1
+
+        // Riders get their own walker and faller; everything else falls through
+        // to the classic penguin below.
+        if genus.ridesGear, activity == .walker || activity == .faller {
+            drawRider(ctx, size: size, genus: genus, phase: phase,
+                      falling: activity == .faller)
+            return
+        }
 
         switch activity {
         case .walker:
@@ -344,6 +378,234 @@ enum SpriteFactory {
                 rect(ctx, x + 0.4, -21.8, 1.1, 1.1, backing)
             }
         }
+    }
+
+    // MARK: - Riders
+
+    /// One penguin plus whatever they are standing on, in the same 30x30 grid and
+    /// palette as the classic sprites. Rolling gear bobs and leans; the falling
+    /// variant keeps the gear underfoot so it does not pop in and out on landing.
+    private static func drawRider(_ ctx: CGContext, size: CGSize, genus: Genus,
+                                  phase: CGFloat, falling: Bool) {
+        let midX = size.width / 2
+        let floor = size.height - 1
+        let bob = falling ? sin(phase) * 0.5 : sin(phase * 2) * 0.45
+
+        var p = TuxPose()
+        p.bob = bob
+        var deckTop: CGFloat = floor
+
+        switch genus {
+        case .classic:
+            return
+
+        case .skateboarder:
+            deckTop = floor - 3.4
+            drawSkateboard(ctx, cx: midX, floor: floor, phase: phase)
+            p.scale = 0.84
+            p.lean = falling ? 0.16 : 0.13
+            p.frontLeg = 2.6
+            p.backLeg = -2.6
+            p.flipperFront = falling ? -2.1 : 0.85
+            p.flipperBack = falling ? -2.1 : -0.70
+            p.squash = 0.94
+
+        case .snowboarder:
+            deckTop = floor - 2.8
+            drawSnowboard(ctx, cx: midX, floor: floor, phase: phase)
+            // Knees bent, shoulders open: the classic board stance.
+            p.scale = 0.82
+            p.lean = falling ? -0.18 : 0.20
+            p.squash = 0.88
+            p.stretchX = 1.06
+            p.frontLeg = 3.0
+            p.backLeg = -3.0
+            p.flipperFront = falling ? -2.1 : 1.00
+            p.flipperBack = falling ? -2.1 : -1.00
+
+        case .skier:
+            deckTop = floor - 2.6
+            drawSkis(ctx, cx: midX, floor: floor, phase: phase)
+            p.scale = 0.84
+            p.lean = falling ? 0.10 : 0.08
+            p.squash = 0.92
+            p.frontLeg = 1.7
+            p.backLeg = -1.7
+            p.flipperFront = falling ? -2.0 : 0.55
+            p.flipperBack = falling ? -2.0 : 0.38
+
+        case .surfer:
+            deckTop = floor - 3.0
+            drawSurfboard(ctx, cx: midX, floor: floor, phase: phase)
+            p.scale = 0.82
+            p.lean = falling ? -0.12 : -0.10
+            p.frontLeg = 3.2
+            p.backLeg = -3.2
+            p.flipperFront = falling ? -2.1 : 1.05
+            p.flipperBack = falling ? -2.1 : -1.05
+            p.squash = 0.92
+
+        case .sledder:
+            deckTop = floor - 3.0
+            drawSled(ctx, cx: midX, floor: floor, phase: phase)
+            // Sitting down, gripping the tow rope out front.
+            p.scale = 0.86
+            p.squash = 0.74
+            p.stretchX = 1.10
+            p.frontLeg = 4.6
+            p.backLeg = 2.6
+            p.flipperFront = 1.10
+            p.flipperBack = 0.90
+        }
+
+        if falling { p.eyes = .wide }
+        drawTux(ctx, at: CGPoint(x: midX, y: deckTop + bob * 0), pose: p)
+
+        if genus == .skier { drawSkiPoles(ctx, cx: midX, floor: floor, phase: phase) }
+    }
+
+    private static func drawSkateboard(_ ctx: CGContext, cx: CGFloat,
+                                       floor: CGFloat, phase: CGFloat) {
+        let y = floor - 2.2
+        // Deck with kicked-up nose and tail.
+        let deck = CGMutablePath()
+        deck.move(to: CGPoint(x: cx - 11, y: y - 1.6))
+        deck.addLine(to: CGPoint(x: cx - 8, y: y))
+        deck.addLine(to: CGPoint(x: cx + 8, y: y))
+        deck.addLine(to: CGPoint(x: cx + 11, y: y - 1.6))
+        deck.addLine(to: CGPoint(x: cx + 11, y: y - 0.2))
+        deck.addLine(to: CGPoint(x: cx - 11, y: y - 0.2))
+        deck.closeSubpath()
+        ctx.addPath(deck)
+        ctx.setFillColor(Pal.wood)
+        ctx.fillPath()
+        rect(ctx, cx - 8, y - 0.2, 16, 1.2, Pal.woodDark)
+        for wx in [cx - 5.5, cx + 5.5] {
+            rect(ctx, wx - 0.8, y + 1.0, 1.6, 1.0, Pal.silver)   // truck
+            ellipse(ctx, wx, floor - 0.4, 2.6, 2.6, Pal.silver)
+            ellipse(ctx, wx, floor - 0.4, 1.1, 1.1, Pal.woodDark)
+        }
+    }
+
+    private static func drawSnowboard(_ ctx: CGContext, cx: CGFloat,
+                                      floor: CGFloat, phase: CGFloat) {
+        let y = floor - 1.4
+        let tilt = sin(phase) * 0.05
+        ctx.saveGState()
+        ctx.translateBy(x: cx, y: y)
+        ctx.rotate(by: tilt)
+        // Long board with both tips curled up.
+        let board = CGMutablePath()
+        board.move(to: CGPoint(x: -13, y: -2.2))
+        board.addQuadCurve(to: CGPoint(x: 13, y: -2.2),
+                           control: CGPoint(x: 0, y: 2.6))
+        board.addQuadCurve(to: CGPoint(x: -13, y: -2.2),
+                           control: CGPoint(x: 0, y: 0.4))
+        board.closeSubpath()
+        ctx.addPath(board)
+        ctx.setFillColor(Pal.crimson)
+        ctx.fillPath()
+        rect(ctx, -9, -1.2, 18, 0.8, Pal.white)                  // graphic stripe
+        for bx in [CGFloat(-4.5), 4.5] {                          // bindings
+            rect(ctx, bx - 1.6, -2.6, 3.2, 1.2, Pal.black)
+        }
+        ctx.restoreGState()
+    }
+
+    private static func drawSkis(_ ctx: CGContext, cx: CGFloat,
+                                 floor: CGFloat, phase: CGFloat) {
+        // Two skis, slightly offset so both read at this size.
+        for (i, dy) in [CGFloat(0), -1.6].enumerated() {
+            let y = floor - 0.8 + dy
+            let lead = CGFloat(i) * 1.4
+            let ski = CGMutablePath()
+            ski.move(to: CGPoint(x: cx - 11 + lead, y: y))
+            ski.addLine(to: CGPoint(x: cx + 9 + lead, y: y))
+            ski.addQuadCurve(to: CGPoint(x: cx + 12.5 + lead, y: y - 2.4),
+                             control: CGPoint(x: cx + 12.5 + lead, y: y))
+            ski.addLine(to: CGPoint(x: cx + 11.5 + lead, y: y - 2.4))
+            ski.addQuadCurve(to: CGPoint(x: cx + 9 + lead, y: y - 1.0),
+                             control: CGPoint(x: cx + 11 + lead, y: y - 1.0))
+            ski.addLine(to: CGPoint(x: cx - 11 + lead, y: y - 1.0))
+            ski.closeSubpath()
+            ctx.addPath(ski)
+            ctx.setFillColor(i == 0 ? Pal.azure : Pal.crimson)
+            ctx.fillPath()
+        }
+    }
+
+    private static func drawSkiPoles(_ ctx: CGContext, cx: CGFloat,
+                                     floor: CGFloat, phase: CGFloat) {
+        let swing = sin(phase) * 1.2
+        ctx.setStrokeColor(Pal.silver)
+        ctx.setLineWidth(1.0)
+        for (i, dx) in [CGFloat(-7.5), 6.5].enumerated() {
+            let top = CGPoint(x: cx + dx + (i == 0 ? -swing : swing), y: floor - 14)
+            let bottom = CGPoint(x: cx + dx - 2.5 + (i == 0 ? -swing : swing), y: floor - 0.5)
+            ctx.move(to: top)
+            ctx.addLine(to: bottom)
+        }
+        ctx.strokePath()
+        // Baskets near the tips.
+        for (i, dx) in [CGFloat(-7.5), 6.5].enumerated() {
+            let x = cx + dx - 2.2 + (i == 0 ? -swing : swing)
+            rect(ctx, x - 1.2, floor - 3.0, 2.4, 0.8, Pal.silver)
+        }
+    }
+
+    private static func drawSurfboard(_ ctx: CGContext, cx: CGFloat,
+                                      floor: CGFloat, phase: CGFloat) {
+        let y = floor - 1.6
+        // Pointed nose leading the direction of travel.
+        let board = CGMutablePath()
+        board.move(to: CGPoint(x: cx + 13.5, y: y - 0.6))
+        board.addQuadCurve(to: CGPoint(x: cx - 10, y: y - 2.4),
+                           control: CGPoint(x: cx + 2, y: y - 3.0))
+        board.addQuadCurve(to: CGPoint(x: cx - 10, y: y + 1.0),
+                           control: CGPoint(x: cx - 13, y: y - 0.7))
+        board.addQuadCurve(to: CGPoint(x: cx + 13.5, y: y - 0.6),
+                           control: CGPoint(x: cx + 2, y: y + 1.6))
+        board.closeSubpath()
+        ctx.addPath(board)
+        ctx.setFillColor(Pal.white)
+        ctx.fillPath()
+        // Centre stripe and a nose flash.
+        rect(ctx, cx - 8, y - 1.2, 19, 0.9, Pal.crimson)
+        rect(ctx, cx + 9.5, y - 1.4, 3.0, 1.3, Pal.azure)
+        // A little foam under the tail.
+        for i in 0..<3 {
+            let fx = cx - 11 - CGFloat(i) * 2.2 + sin(phase + CGFloat(i)) * 0.8
+            ellipse(ctx, fx, floor - 0.6, 2.6 - CGFloat(i) * 0.5, 1.6, Pal.lightGrey)
+        }
+    }
+
+    private static func drawSled(_ ctx: CGContext, cx: CGFloat,
+                                 floor: CGFloat, phase: CGFloat) {
+        let y = floor - 1.8
+        // Slatted deck with a curled front, plus runners underneath.
+        let body = CGMutablePath()
+        body.move(to: CGPoint(x: cx - 10, y: y))
+        body.addLine(to: CGPoint(x: cx + 8, y: y))
+        body.addQuadCurve(to: CGPoint(x: cx + 12, y: y - 3.4),
+                          control: CGPoint(x: cx + 12.5, y: y - 0.6))
+        body.addLine(to: CGPoint(x: cx + 10.6, y: y - 3.6))
+        body.addQuadCurve(to: CGPoint(x: cx + 8, y: y - 1.4),
+                          control: CGPoint(x: cx + 10.6, y: y - 1.4))
+        body.addLine(to: CGPoint(x: cx - 10, y: y - 1.4))
+        body.closeSubpath()
+        ctx.addPath(body)
+        ctx.setFillColor(Pal.wood)
+        ctx.fillPath()
+        for i in 0..<4 {
+            rect(ctx, cx - 8.4 + CGFloat(i) * 4.4, y - 1.4, 0.8, 1.4, Pal.woodDark)
+        }
+        rect(ctx, cx - 9, floor - 0.8, 18, 0.9, Pal.silver)       // runner
+        // Tow rope up to the flippers.
+        ctx.setStrokeColor(Pal.crimson)
+        ctx.setLineWidth(1.0)
+        ctx.move(to: CGPoint(x: cx + 10.5, y: y - 3.2))
+        ctx.addLine(to: CGPoint(x: cx + 3.5, y: y - 6.5 + sin(phase) * 0.6))
+        ctx.strokePath()
     }
 
     // MARK: - Props

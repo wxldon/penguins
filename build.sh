@@ -8,7 +8,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 APP="build/Penguins.app"
-DEPLOY_TARGET="${DEPLOY_TARGET:-14.0}"
+# 10.15 Catalina is the floor: below that there is no Swift 5 runtime in the OS.
+DEPLOY_TARGET="${DEPLOY_TARGET:-10.15}"
 
 # ---------------------------------------------------------------- toolchain
 
@@ -87,19 +88,27 @@ if [[ "${UNIVERSAL:-0}" == "1" ]]; then
     ARCHS=("arm64" "x86_64")
 fi
 
-TRIPLE_FORMS=("-apple-macos${DEPLOY_TARGET}" "-apple-macosx${DEPLOY_TARGET}")
+# arm64 never existed before Big Sur, so that slice is floored at 11.0 regardless.
+arch_target() {
+    if [[ "$1" == "arm64" ]] && [[ "${DEPLOY_TARGET%%.*}" -lt 11 ]]; then
+        echo "11.0"
+    else
+        echo "$DEPLOY_TARGET"
+    fi
+}
 
 SDK=""
-TRIPLE_SUFFIX=""
+TRIPLE_FORM=""
 USE_TARGET=1
 for candidate in "${SDK_CANDIDATES[@]}"; do
-    for suffix in "${TRIPLE_FORMS[@]}"; do
+    for form in macos macosx; do
+        suffix="$form"
         ok=1
         for arch in "${ARCHS[@]}"; do
-            probe "$candidate" "${arch}${suffix}" || { ok=0; break; }
+            probe "$candidate" "${arch}-apple-${form}$(arch_target "$arch")" || { ok=0; break; }
         done
         if [[ $ok -eq 1 ]]; then
-            SDK="$candidate"; TRIPLE_SUFFIX="$suffix"; break 2
+            SDK="$candidate"; TRIPLE_FORM="$form"; break 2
         fi
     done
 done
@@ -156,7 +165,7 @@ export MACOSX_DEPLOYMENT_TARGET="$DEPLOY_TARGET"
 
 for arch in "${ARCHS[@]}"; do
     triple=""
-    [[ $USE_TARGET -eq 1 ]] && triple="${arch}${TRIPLE_SUFFIX}"
+    [[ $USE_TARGET -eq 1 ]] && triple="${arch}-apple-${TRIPLE_FORM}$(arch_target "$arch")"
     echo "==> Compiling $arch${triple:+ ($triple)}"
 
     args=(-sdk "$SDK"

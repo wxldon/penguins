@@ -22,7 +22,10 @@ Penguins
 ========
 
 Leave your Mac alone for five minutes and penguins take over the screen.
-Touch anything and they leave. Requires macOS 14 or later.
+Touch anything and they leave.
+
+Works on macOS 10.15 Catalina or later, on both Intel and Apple Silicon.
+You do NOT need Xcode or any developer tools -- this is a ready-built app.
 
 
 INSTALLING
@@ -56,6 +59,16 @@ UNINSTALLING
 ------------
 
 Quit from the menu bar icon, then drag Penguins.app to the Trash.
+
+
+CHANGING THE SETTINGS
+---------------------
+
+Click the penguin in the menu bar. You can set how long to wait, how many
+penguins (4 up to 200), and how big they are. It starts at 20 small ones.
+
+On an older Intel Mac, keep the count modest -- a hundred penguins over a
+full-screen overlay is more work for the graphics chip than it sounds.
 
 
 The app asks for no permissions, collects nothing, and talks to no network.

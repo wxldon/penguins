@@ -2,68 +2,111 @@
 
 MobaXterm's idle penguin animation, for macOS.
 
-Leave your MacBook alone for five minutes and a colony of Tux penguins invades the
-screen — falling in from the top, patrolling the bottom edge, scaling the sides,
-floating off under umbrellas, and occasionally meeting a comic end. Your desktop stays
-visible and live underneath, and the whole thing vanishes the instant you touch
-anything.
+![Six penguins: a plain one, a skateboarder, a snowboarder, a skier, a surfer and one on a toboggan](docs/penguins.png)
 
-Every frame is drawn in code. To see the whole sprite sheet:
+Leave your Mac alone for five minutes and a colony of Tux penguins invades the screen.
+They fall in from the top, patrol the bottom edge, walk along invisible ledges at every
+height, scale the sides, drift upward under umbrellas, and occasionally meet a comic end.
+Some of them turn up on skateboards, snowboards, skis, surfboards and toboggans.
 
-```bash
-ZOOM=8 ./tools/dump-sprites sprites.png
-```
+Your desktop stays visible and live underneath the whole time, clicks pass straight
+through, and the penguins vanish the instant you touch the keyboard or trackpad.
+
+---
 
 ## Install
 
+**You need:** macOS 10.15 Catalina or later, Intel or Apple Silicon, and the Xcode
+command line tools. No Apple Developer account, no Xcode project, no dependencies.
+
 ```bash
+xcode-select --install          # skip if you already have them
+git clone https://github.com/wxldon/penguins.git
+cd penguins
 ./install.sh
 ```
 
-That builds the app, copies it to `/Applications`, and launches it. A Tux icon appears
-in your menu bar. To make it permanent, choose **Launch at login** from that menu.
+That builds the app, copies it to `/Applications`, and launches it. A small penguin
+appears in your menu bar — everything is controlled from there.
 
-Requires macOS 14 or later and the Xcode command line tools. No Apple Developer account
-needed — the app is ad-hoc signed for this machine.
+To have it start with your Mac, choose **Launch at login** from that menu.
 
-## The menu
+### Don't want to build it?
+
+`./release.sh` produces `dist/Penguins-1.0.zip`, a universal, ready-to-run app. Anyone
+can unzip that into `/Applications` with no developer tools at all. Because it is
+ad-hoc signed rather than notarized, the first launch is blocked by Gatekeeper: open
+**System Settings → Privacy & Security**, scroll to Security, and click **Open Anyway**.
+A `READ ME FIRST.txt` in the zip explains this.
+
+---
+
+## Using it
+
+Click the penguin in the menu bar.
 
 | Item | What it does |
 | --- | --- |
 | **Penguins are on/off** | Master switch |
 | **Release the penguins now** | Skip the wait and see them immediately |
-| **Appear after** | Idle delay: 1, 2, 5, 10, 15, or 30 minutes |
-| **Colony size** | 4 (MobaXterm's default), 8 (XPenguins' default), 12, 20, 40, 100 |
-| **Penguin size** | Small through Huge |
-| **Launch at login** | Registers the app as a login item via `SMAppService` |
+| **Appear after** | Idle delay: 1, 2, 5, 10, 15 or 30 minutes. Defaults to 5 |
+| **Colony size** | 4, 8, 12, 20, 40, 100 or 200. Defaults to 20 |
+| **Penguin size** | Small, Medium, Large or Huge. Defaults to Small |
+| **Launch at login** | Starts Penguins with your Mac |
+| **Quit Penguins** | Stops it entirely |
 
-## One thing to check
+Nothing here asks for permissions, collects anything, or touches the network.
 
-If macOS's own screen saver or display sleep starts *sooner* than the penguins do, it
-blanks the display right over them. The menu shows a warning when your settings
-conflict, with a shortcut to the right settings pane.
+---
 
-To give the penguins room, set these to Never (or to something well past your penguin
-delay):
+## If the penguins never show up
 
-- **System Settings → Wallpaper → Screen Saver…** — "Show screen saver when inactive"
-- **System Settings → Lock Screen** — "Turn display off when inactive"
+**Your Mac's own screen saver is probably starting first**, blanking the display right
+over them. So can display sleep. The penguin menu detects this and shows a warning with a
+shortcut to the right settings pane.
 
-You can read the current screen saver delay with:
+Set both of these to Never, or to something comfortably later than your penguin delay:
+
+- **System Settings → Wallpaper → Screen Saver…** → "Show screen saver when inactive"
+- **System Settings → Lock Screen** → "Turn display off when inactive"
+
+To check the current screen saver delay:
 
 ```bash
 defaults -currentHost read com.apple.screensaver idleTime   # seconds
 ```
 
+**On an older Intel Mac**, drop the colony size to 20 or fewer. A full-screen overlay is
+more work for integrated graphics than the penguin count suggests.
+
+**If the app won't launch at all**, run it straight from Terminal — any error prints to
+the console:
+
+```bash
+/Applications/Penguins.app/Contents/MacOS/Penguins
+```
+
+---
+
+## Uninstall
+
+Quit from the menu bar icon, then:
+
+```bash
+rm -rf /Applications/Penguins.app
+defaults delete com.weldonyang.Penguins
+rm -f ~/Library/LaunchAgents/com.weldonyang.Penguins.plist   # only on macOS 12 and older
+```
+
+---
+
 ## What the penguins actually do
 
-The behaviour is a port of Robin Hogan's **XPenguins**, the X11 program MobaXterm's
-"consolesaver" is imitating. The timings come from its original theme files, so the
-motion should feel like the real thing: a 60 ms tick, 30×30 sprites, eight-frame walk
-cycles, walkers at 4 px/tick, fallers at 3, tumblers accelerating at 1 px/tick² up to a
-terminal velocity of 8.
-
-The full state machine:
+The behaviour is a port of Robin Hogan's **XPenguins**, the X11 program that MobaXterm's
+"consolesaver" is imitating — its config even exposes `NbPenguins` and `TimerConst`. The
+timings come from XPenguins' original theme files, so the motion should feel like the real
+thing: a 60 ms tick, 30×30 sprites, eight-frame walk cycles, walkers at 4 px/tick, fallers
+at 3, tumblers accelerating at 1 px/tick² up to a terminal velocity of 8.
 
 ```
         spawn
@@ -72,17 +115,17 @@ The full state machine:
       ┌────────┐  lands   ┌────────┐
       │ faller │─────────▶│ walker │◀─── gets up ───┐
       └────────┘          └───┬────┘                │
-          ▲                   │ hits a wall         │
-          │                   ├─ 55% turn around    │
-   bumps its head             ├─ 30% ──▶ climber ───┤ reaches the top:
-          │                   └─ 15% ──▶ floater    │ floats off or loses grip
+          ▲                   │ reaches a ledge end │
+          │                   ├─ turn around        │
+   bumps its head             ├─ step off ──▶ tumbler
+          │                   └─ umbrella ──▶ floater
       ┌────────┐                            │       │
-      │floater │◀───────────────────────────┘       │
-      └────────┘                                    │
-                              ┌─────────┐           │
-                    lose grip │ tumbler │───────────┘ soft landing
+      │floater │◀──── or from anywhere ──────┘       │
+      └────────┘      on the floor                   │
+                              ┌─────────┐            │
+                    long drop │ tumbler │────────────┘ soft landing
                               └────┬────┘
-                                   │ lands hard (≥5 px/tick, 55%)
+                                   │ 260+ units
                                    ▼
    ┌──────────────────────────────────────────────┐
    │  splatted  ·  zapped  ·  bomber → explosion  │  deaths
@@ -96,41 +139,92 @@ The full state machine:
 Walkers also occasionally stop to read a book (`action0` in the original theme), getting
 up again with a one-in-four chance after each read-through.
 
-Penguins here walk on the bottom of the screen and climb its sides. Real XPenguins also
-treats the top edge of every open window as a walkable platform; that isn't implemented
-(see *Ideas* below).
+### Ledges
+
+Penguins do not all pile up on the bottom of the screen. The world is seeded with a dozen
+or so invisible ledges at staggered heights; penguins land on them, patrol them, step off
+the ends and tumble down to whatever is below. Real XPenguins gets this for free by walking
+penguins along the top edges of your open windows — these are synthetic, which gives the
+same layered look over any desktop. Roughly half the colony is on the floor at any moment
+and the rest is spread across the ledges.
+
+Two details matter for how it reads:
+
+- **Vertical movement is not confined to the screen edges.** A penguin on the floor can pop
+  its umbrella and drift up from anywhere. Without that the only route up was hugging a
+  side wall, and since the floor spans the whole screen a penguin needed some four hundred
+  ticks of marching just to reach an edge — which made the floor an overwhelming attractor.
+- **Climbs are short and rare.** A climber picks a target a bounded distance above and
+  stops at the first ledge it meets, rather than scaling the entire screen.
+
+Splatting is reserved for long drops. Hopping between neighbouring ledges is survivable,
+and penguins falling in from the sky always land safely, exactly as in XPenguins.
+
+### Who turns up
+
+About half the colony are plain penguins. The rest arrive with something strapped to their
+feet:
+
+| Genus | Gear | Terminal velocity |
+| --- | --- | --- |
+| `classic` | — | 4 px/tick, no acceleration |
+| `skateboarder` | Kicked deck on silver trucks | 12 |
+| `snowboarder` | Crimson twin-tip, knees bent | 12 |
+| `skier` | Blue and red skis, two poles | 12 |
+| `surfer` | White board with a stripe, foam at the tail | 12 |
+| `sledder` | Slatted wooden toboggan and a tow rope | 9 |
+
+This is XPenguins' own "toon" idea. Its default theme pairs the normal penguin with a
+`skateboarder` whose walker sprite *is* the board, ridden with `acceleration 1` and
+`terminal_velocity 12` — so riders here genuinely pick up speed, and you can watch a
+snowboarder outrun the crowd and slam into a wall. A genus is re-rolled each time a penguin
+is reborn, so a long session shows off the whole set.
+
+---
 
 ## Design notes
 
 **Why not a `.saver` screen saver?** Two reasons. A screen saver replaces your screen, so
-it can't show penguins *over* your live desktop. And on macOS 26 the legacy `.saver` path
-is in poor shape — third-party savers run inside a sandboxed `legacyScreenSaver.appex`
-with open bugs around `isPreview`, leaked view instances, and multi-display selection.
-A plain background app avoids all of it.
+it cannot show penguins *over* your live desktop. And on macOS 26 the legacy `.saver` path
+is in poor shape: third-party savers run inside a sandboxed `legacyScreenSaver.appex` with
+open bugs around `isPreview`, leaked view instances and multi-display selection. A plain
+background app avoids all of it.
 
 **Idle detection** uses `CGEventSource.secondsSinceLastEventType` with
 `kCGAnyInputEventType`. That is a system-wide counter, so unlike an event tap or a global
-`NSEvent` monitor it needs no Accessibility or Input Monitoring permission — this app
-never asks you for anything. Waking up polls the same counter rather than watching for
-events, for the same reason.
+`NSEvent` monitor it needs no Accessibility or Input Monitoring permission — the app never
+prompts for anything. Waking up polls the same counter rather than watching for events, for
+the same reason.
 
-Note that `kCGAnyInputEventType` is `(CGEventType)(~0)` in the C headers and has no Swift
-enum case. Using `.null` instead looks reasonable and is silently wrong: it reports time
-since the last *null* event, which never resets.
+Worth knowing: `kCGAnyInputEventType` is `(CGEventType)(~0)` in the C headers and has no
+Swift enum case. Reaching for `.null` instead looks reasonable and is silently wrong — it
+reports time since the last *null* event, which never resets.
 
 **Rendering** is one `CALayer` per penguin inside one transparent full-screen window per
 display, at window level `.screenSaver` (1000) with `.fullScreenAuxiliary` so the overlay
 survives full-screen apps. The simulation steps on a fixed 60 ms accumulator driven by
-`CADisplayLink`, which keeps XPenguins' deliberately choppy cadence without inheriting
-timer jitter. Measured cost is about 2–3% CPU while animating and nothing at all when
-idle.
+`CADisplayLink` on macOS 14+, falling back to a plain 60 ms `Timer` below that — no real
+loss, since a fixed tick is XPenguins' own cadence. Measured cost is about 3% CPU while
+animating, even at a hundred penguins, and nothing at all when idle.
 
-**The artwork is drawn from scratch.** XPenguins' own sprites are derived from Pingus and
-are GPL-licensed, so shipping them would impose copyleft. `SpriteFactory.swift` instead
-defines Tux parametrically — body, belly, flippers, feet, beak, eyes, plus props like the
-umbrella, halo, and book — and renders each frame once at launch into a 30×30 bitmap with
-antialiasing off, which gives the pixel-art look for free. The palette is sampled from the
-original sprites.
+**The artwork is drawn from scratch.** XPenguins' own sprites derive from Pingus and are
+GPL-licensed, so shipping them would impose copyleft. `SpriteFactory.swift` defines Tux
+parametrically — body, belly, flippers, feet, beak, eyes, plus props like the umbrella,
+halo, book and each rider's gear — and renders every frame once at launch into a 30×30
+bitmap with antialiasing off, which gives the pixel-art look for free. The palette is
+sampled from the original sprites. To see the whole sheet:
+
+```bash
+ZOOM=8 ./tools/dump-sprites sprites.png
+```
+
+**Building for older Macs.** A Catalina machine cannot build this itself: it tops out at
+Xcode 12.4, whose SDK contains neither `SMAppService` nor `CADisplayLink`, and `#available`
+cannot rescue a symbol that is absent from the SDK. Cross-build for it instead —
+`./release.sh` emits a universal binary with the Intel slice at `minos 10.15` and the ARM
+slice at 11.0, since Apple Silicon never existed before Big Sur.
+
+---
 
 ## Layout
 
@@ -139,15 +233,22 @@ Sources/
   main.swift              NSApplication bootstrap (menu-bar-only agent)
   AppDelegate.swift       status item, menu, sleep/lock handling
   Preferences.swift       UserDefaults-backed settings
+  LoginItem.swift         launch at login, SMAppService with a LaunchAgent fallback
   IdleMonitor.swift       HID idle polling, arm/disarm
   OverlayController.swift one window per screen, rebuilds on display changes
   OverlayWindow.swift     borderless transparent click-through window
-  PenguinView.swift       CADisplayLink, one CALayer per penguin
-  World.swift             60 ms fixed-tick simulation and collisions
+  PenguinView.swift       display link or timer, one CALayer per penguin
+  World.swift             60 ms fixed-tick simulation, ledges and collisions
   Toon.swift              per-penguin state
+  Genus.swift             penguin varieties and their riding physics
   Activity.swift          the XPenguins constants table
   SpriteFactory.swift     parametric Tux rendering
 ```
+
+`build.sh` negotiates the SDK and target triple rather than hardcoding them, because
+`xcrun` often returns the Command Line Tools SDK while `xcode-select` points at Xcode, and
+older Swift drivers accept only the `macosx` spelling of the target triple. Every build
+prints a toolchain report.
 
 Scriptable triggers, if you want to bind a hotkey:
 
@@ -156,20 +257,22 @@ com.weldonyang.Penguins.release   # distributed notification
 com.weldonyang.Penguins.recall
 ```
 
+---
+
 ## Ideas
 
-- **Window platforms.** The signature XPenguins move is walking along the tops of your
-  open windows. `CGWindowListCopyWindowInfo` returns window bounds without needing Screen
-  Recording permission, which would feed the same collision code the floor already uses.
-- The skateboarder toon and the other XPenguins themes.
-- Notarized distribution, so other people can install it without Gatekeeper complaining.
+- **Walking on your actual window title bars.** `CGWindowListCopyWindowInfo` returns window
+  bounds without needing Screen Recording permission, and would feed the same collision
+  code the synthetic ledges already use.
+- The skateboarder toon's balloon and digger animations, and XPenguins' other themes.
+- Notarized distribution, so it installs without the Gatekeeper detour.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). The penguin artwork here is drawn from scratch and carries
-no obligations from XPenguins' own GPL sprites.
+MIT — see [LICENSE](LICENSE). The penguin artwork here is drawn from scratch and carries no
+obligations from XPenguins' own GPL sprites.
 
 ## Credit
 
-Robin Hogan's [XPenguins](https://xpenguins.seul.org/), and Mobatek's MobaXterm for
-putting it in front of a generation of sysadmins.
+Robin Hogan's [XPenguins](https://xpenguins.seul.org/), and Mobatek's MobaXterm for putting
+it in front of a generation of sysadmins.

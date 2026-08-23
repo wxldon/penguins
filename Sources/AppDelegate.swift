@@ -1,5 +1,4 @@
 import AppKit
-import ServiceManagement
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let overlay = OverlayController()
@@ -68,7 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(submenu("Colony size", items: [
             ("4 (MobaXterm)", 4), ("8 (XPenguins classic)", 8),
-            ("12", 12), ("20", 20), ("40", 40), ("100", 100),
+            ("12", 12), ("20", 20), ("40", 40), ("100", 100), ("200", 200),
         ], current: Prefs.colonySize, action: #selector(setColonySize(_:))))
 
         menu.addItem(submenu("Penguin size", items: [
@@ -85,8 +84,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
-        let login = item("Launch at login", #selector(toggleLaunchAtLogin))
-        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        let loginTitle = LoginItem.appliesAtNextLogin
+            ? "Launch at login (takes effect next login)"
+            : "Launch at login"
+        let login = item(loginTitle, #selector(toggleLaunchAtLogin))
+        login.state = LoginItem.isEnabled ? .on : .off
         menu.addItem(login)
 
         menu.addItem(.separator())
@@ -147,11 +149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleLaunchAtLogin() {
         do {
-            if SMAppService.mainApp.status == .enabled {
-                try SMAppService.mainApp.unregister()
-            } else {
-                try SMAppService.mainApp.register()
-            }
+            try LoginItem.setEnabled(!LoginItem.isEnabled)
         } catch {
             let alert = NSAlert()
             alert.messageText = "Could not change the login item"

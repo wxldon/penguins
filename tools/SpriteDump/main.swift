@@ -7,18 +7,23 @@ struct Row { let title: String; let images: [CGImage] }
 var rows: [Row] = []
 let sheet = SpriteFactory.makeSheet()
 let filter = (ProcessInfo.processInfo.environment["ONLY"] ?? "").split(separator: ",").map(String.init)
-for activity in Activity.allCases where filter.isEmpty || filter.contains("\(activity)") {
-    let dirs = sheet[activity]!
-    for (i, frames) in dirs.enumerated() {
-        rows.append(Row(title: "\(activity)\(dirs.count > 1 ? (i == 0 ? " L" : " R") : "")",
-                        images: frames))
+let genusFilter = (ProcessInfo.processInfo.environment["GENUS"] ?? "").split(separator: ",").map(String.init)
+for genus in Genus.allCases where genusFilter.isEmpty || genusFilter.contains(genus.rawValue) {
+    let activities = genus == .classic ? Activity.allCases : genus.customActivities
+    for activity in activities where filter.isEmpty || filter.contains("\(activity)") {
+        let dirs = sheet[genus]![activity]!
+        for (i, frames) in dirs.enumerated() {
+            let dir = dirs.count > 1 ? (i == 0 ? " L" : " R") : ""
+            let name = genus == .classic ? "\(activity)\(dir)" : "\(genus.rawValue) \(activity)\(dir)"
+            rows.append(Row(title: name, images: frames))
+        }
     }
 }
 
 let cellW = rows.map { r in r.images.map { $0.width }.max() ?? 0 }.max()! * ZOOM + PAD
 let cellH = rows.map { r in r.images.map { $0.height }.max() ?? 0 }.max()! * ZOOM + PAD
 let cols = rows.map { $0.images.count }.max()!
-let labelW = 90
+let labelW = 190
 let W = labelW + cols * cellW
 let H = rows.count * cellH
 
