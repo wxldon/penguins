@@ -20,7 +20,13 @@ final class PenguinView: NSView {
 
     init(frame: NSRect, sheet: [Activity: [[CGImage]]]) {
         self.sheet = sheet
-        self.world = World(count: Prefs.colonySize, size: .zero)
+        // Build the world at the real screen size straight away. Constructing it
+        // empty and resizing afterwards spawned the whole colony into the 60-unit
+        // minimum at the far left.
+        let unit = Prefs.penguinScale
+        self.world = World(count: Prefs.colonySize,
+                           size: CGSize(width: frame.width / unit,
+                                        height: frame.height / unit))
         super.init(frame: frame)
 
         wantsLayer = true

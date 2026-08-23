@@ -20,13 +20,23 @@ final class World {
     }
 
     func resize(to size: CGSize) {
+        let oldWidth = width
+        let oldHeight = height
         width = max(Double(size.width), 60)
         height = max(Double(size.height), 60)
-        // Keep everyone inside the new bounds rather than stranding them off-screen.
+
+        // Move everyone proportionally rather than merely clamping them. Clamping
+        // alone leaves the colony piled against an edge whenever the world grows.
+        let sx = oldWidth > 0 ? width / oldWidth : 1
+        let sy = oldHeight > 0 ? height / oldHeight : 1
         for toon in toons {
             let half = Double(toon.spec.width) / 2
-            toon.cx = min(max(toon.cx, half), width - half)
-            if toon.feetY > height { toon.feetY = height }
+            toon.cx = min(max(toon.cx * sx, half), width - half)
+            // Negative feetY means "still falling in from above"; leave that alone
+            // so a resize doesn't fling newcomers far off the top of the screen.
+            if toon.feetY > 0 {
+                toon.feetY = min(toon.feetY * sy, height)
+            }
         }
     }
 
